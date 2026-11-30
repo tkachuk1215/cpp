@@ -1,0 +1,155 @@
+[
+  {
+    "Id": "i0000001",
+    "Sku": "IMP-001",
+    "Name": "Позиція 1",
+    "Unit": "м",
+    "Quantity": 3,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000002",
+    "Sku": "IMP-002",
+    "Name": "Позиція 2",
+    "Unit": "кг",
+    "Quantity": 6,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000003",
+    "Sku": "IMP-003",
+    "Name": "Позиція 3",
+    "Unit": "шт",
+    "Quantity": 9,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000004",
+    "Sku": "IMP-004",
+    "Name": "Позиція 4",
+    "Unit": "м",
+    "Quantity": 12,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000005",
+    "Sku": "IMP-005",
+    "Name": "Позиція 5",
+    "Unit": "кг",
+    "Quantity": 15,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000006",
+    "Sku": "IMP-006",
+    "Name": "Позиція 6",
+    "Unit": "шт",
+    "Quantity": 18,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000007",
+    "Sku": "IMP-007",
+    "Name": "Позиція 7",
+    "Unit": "м",
+    "Quantity": 21,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000008",
+    "Sku": "IMP-008",
+    "Name": "Позиція 8",
+    "Unit": "кг",
+    "Quantity": 24,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000009",
+    "Sku": "IMP-009",
+    "Name": "Позиція 9",
+    "Unit": "шт",
+    "Quantity": 27,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000010",
+    "Sku": "IMP-010",
+    "Name": "Позиція 10",
+    "Unit": "м",
+    "Quantity": 30,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000011",
+    "Sku": "IMP-011",
+    "Name": "Позиція 11",
+    "Unit": "кг",
+    "Quantity": 33,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000012",
+    "Sku": "IMP-012",
+    "Name": "Позиція 12",
+    "Unit": "шт",
+    "Quantity": 36,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000013",
+    "Sku": "IMP-013",
+    "Name": "Позиція 13",
+    "Unit": "м",
+    "Quantity": 39,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000014",
+    "Sku": "IMP-014",
+    "Name": "Позиція 14",
+    "Unit": "кг",
+    "Quantity": 42,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000015",
+    "Sku": "IMP-015",
+    "Name": "Позиція 15",
+    "Unit": "шт",
+    "Quantity": 45,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000016",
+    "Sku": "IMP-016",
+    "Name": "Позиція 16",
+    "Unit": "м",
+    "Quantity": 48,
+    "Note": null,
+    "Status": "Active"
+  },
+  {
+    "Id": "i0000017",
+    "Sku": "IMP-017",
+    "Name": "Позиція 17",
+    "Unit": "кг",
+    "Quantity": 51,
+    "Note": null,
+    "Status": "Active"
+  }
+]

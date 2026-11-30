@@ -11,4 +11,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <None Update="data/import.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

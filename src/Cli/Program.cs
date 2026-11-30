@@ -44,9 +44,11 @@ switch (command)
     case "bench":
         Benchmark.Run();
         break;
+    case "import":
+        return await ImportCommand.RunAsync(service, args);
     default:
         Console.WriteLine("report-top | report-low | report-groups | report-groups-q | report-sum");
-        Console.WriteLine("report-join | report-moved | demo-deferred | bench");
+        Console.WriteLine("report-join | report-moved | demo-deferred | bench | import");
         break;
 }
 

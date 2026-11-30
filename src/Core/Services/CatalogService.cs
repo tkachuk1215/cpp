@@ -30,7 +30,7 @@ public sealed class CatalogService(ICatalogStore store, IEnumerable<INotificatio
     public void Receive(string id, int quantity)
     {
         var product = _store.GetById(id)
-            ?? throw new InvalidOperationException($"Немає запису з id={id}.");
+            ?? throw new DomainException($"Немає запису з id={id}.");
         product.RegisterArrival(quantity);
         _store.Update(product);
         OnChanged(product, CatalogChangeKind.Received, quantity);
@@ -39,7 +39,7 @@ public sealed class CatalogService(ICatalogStore store, IEnumerable<INotificatio
     public void Issue(string id, int quantity)
     {
         var product = _store.GetById(id)
-            ?? throw new InvalidOperationException($"Немає запису з id={id}.");
+            ?? throw new DomainException($"Немає запису з id={id}.");
         product.Issue(quantity);
         _store.Update(product);
         OnChanged(product, CatalogChangeKind.Issued, -quantity);
@@ -89,5 +89,46 @@ public sealed class CatalogService(ICatalogStore store, IEnumerable<INotificatio
             }
         }
         return imported;
+    }
+
+        public async Task<int> ImportAsync(ICatalogImporter importer, string path,
+        CancellationToken ct = default, IProgress<int>? progress = null)
+    {
+        ArgumentNullException.ThrowIfNull(importer);
+        ct.ThrowIfCancellationRequested();
+
+        var items = await importer.LoadAsync(path, ct);
+        var added = 0;
+        var lastPercent = -1;
+        for (var i = 0; i < items.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var item = items[i];
+            if (_store.GetById(item.Id) is null)          // ідемпотентність імпорту
+            {
+                _store.Add(item);
+                OnChanged(item, CatalogChangeKind.Added, item.Quantity);
+                added++;
+            }
+            var percent = (int)((long)(i + 1) * 100 / items.Count);
+            if (percent != lastPercent) { lastPercent = percent; progress?.Report(percent); }
+        }
+        return added;
+    }
+
+    public async Task<int> ImportStreamAsync(ICatalogImporter importer, string path,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(importer);
+        var added = 0;
+        await foreach (var item in importer.StreamAsync(path, ct))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_store.GetById(item.Id) is not null) continue;
+            _store.Add(item);
+            OnChanged(item, CatalogChangeKind.Added, item.Quantity);
+            added++;
+        }
+        return added;
     }
 }

@@ -15,15 +15,15 @@ public static class WarehousePlacementPolicy
         ArgumentNullException.ThrowIfNull(alreadyPlaced);
 
         if (product.Status == ProductStatus.Archived)
-            throw new InvalidOperationException(
+            throw new DomainException(
                 $"Не можна розмістити {product.Sku} на складі {warehouse.Id}: товар заархівований");
 
         if (alreadyPlaced.Any(p => p.Sku == product.Sku))
-            throw new InvalidOperationException(
+            throw new DomainException(
                 $"Товар {product.Sku} уже розміщений на складі {warehouse.Id}");
 
         if (alreadyPlaced.Count >= MaxDistinctProducts)
-            throw new InvalidOperationException(
+            throw new DomainException(
                 $"Склад {warehouse.Id} уже містить {alreadyPlaced.Count} різних товарів " +
                 $"(максимум {MaxDistinctProducts}), додати {product.Sku} не можна");
     }

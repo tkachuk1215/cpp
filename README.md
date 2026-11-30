@@ -1,9 +1,12 @@
 # CrossApp — складський облік (Крос-платформне програмування)
 
-Рішення складається з двох проєктів:
+Рішення складається з трьох проєктів:
 
-- `src/Core` — доменна модель, DTO, абстракції, сховища, сервіси, події, звіти
+- `src/Core` — доменна модель, DTO, абстракції, сховища, сервіси, події, звіти, імпорт
 - `src/Cli` — консольний застосунок (composition root), посилання Cli → Core
+- `tests/Core.Tests` — unit-тести (xUnit), посилання лише на Core
+
+Цільові фреймворки: `net8.0` і `net10.0`. Для `dotnet run` вказуйте `-f net8.0` або `-f net10.0`.
 
 ## Доменна модель (тиждень 4)
 
@@ -18,14 +21,14 @@
 - Архівний товар не може мати залишок (`ArgumentException`, `Product.Create`)
 - Кількість приходу > 0 (`ArgumentOutOfRangeException`, `Product.RegisterArrival`)
 - Кількість видачі > 0 (`ArgumentOutOfRangeException`, `Product.Issue`)
-- Не можна видати більше, ніж є на залишку (`InvalidOperationException`, `Product.Issue`)
-- Прихід лише для активного товару, видача не для архівного (`InvalidOperationException`, `Product.RegisterArrival`, `Product.Issue`)
+- Не можна видати більше, ніж є на залишку (`DomainException`, `Product.Issue`)
+- Прихід лише для активного товару, видача не для архівного (`DomainException`, `Product.RegisterArrival`, `Product.Issue`)
 - Допустимі переходи статусу: Active ↔ Discontinued, Discontinued → Archived
-  (`InvalidOperationException`, `Product.Discontinue` / `Reactivate` / `Archive`)
-- Архівувати можна лише товар із нульовим залишком (`InvalidOperationException`, `Product.Archive`)
+  (`DomainException`, `Product.Discontinue` / `Reactivate` / `Archive`)
+- Архівувати можна лише товар із нульовим залишком (`DomainException`, `Product.Archive`)
 - Id, назва й адреса складу не порожні (`ArgumentException`, `Warehouse.Create`, `Warehouse.ChangeAddress`)
 - На складі не більше 5 різних товарів, без дублів SKU і без архівних
-  (`InvalidOperationException`, `WarehousePlacementPolicy.EnsureCanPlace`)
+  (`DomainException`, `WarehousePlacementPolicy.EnsureCanPlace`)
 - `FromDto` не обходить перевірки: відновлює сутність через `Create` (`Product.FromDto`, `Warehouse.FromDto`)
 
 ### Додаткові завдання (тиждень 4)
@@ -49,7 +52,7 @@
 | `InMemoryCatalogStore` | `src/Core/Storage/InMemoryCatalogStore.cs` | Сховище в пам'яті (`Dictionary`), початкові дані через конструктор |
 | `FileCatalogStore` | `src/Core/Storage/FileCatalogStore.cs` | Файлове сховище: кеш у пам'яті, ледаче завантаження, запис JSON після кожної зміни |
 | `CachingCatalogStore` | `src/Core/Storage/CachingCatalogStore.cs` | Декоратор над будь-яким `ICatalogStore` (додаткове завдання) |
-| `CatalogService` | `src/Core/Services/CatalogService.cs` | Бізнес-операції: `Add`, `Receive` (прихід), `Issue` (видача), `Remove`, `All`, `Find`, `FindAll`, подія `Changed` |
+| `CatalogService` | `src/Core/Services/CatalogService.cs` | Бізнес-операції: `Add`, `Receive`, `Issue`, `Remove`, `All`, `Find`, `FindAll`, `ImportAsync`, подія `Changed` |
 | `SampleData` | `src/Core/SampleData.cs` | Демонстраційні дані (20 записів, 5 одиниць виміру), переміщення для Join, генератор для бенчмарка |
 | `StoreFactory` | `src/Cli/StoreFactory.cs` | Вибір реалізації за аргументами командного рядка |
 
@@ -111,7 +114,7 @@ rm -f src/Cli/bin/Debug/net8.0/data/catalog.json
 - `FindAll(Func<Product, bool>)` повертає значення, тому тут делегат `Func`, а не подія.
 - `ImportLines(lines, Action<string> onSkipped)`: Core повідомляє про пропущені рядки через колбек (додаткове завдання 2).
 - `logs/app.log` містить події до відписки, `logs/sink.log` — усі події (sink не відписується).
-- Демонстраційний сценарій подій лежить у тезі `lab06`: `git checkout lab06`.
+- Демонстраційний сценарій подій лаби 6 дивіться в коміті lab06 в історії git.
 
 ## LINQ-звіти (тиждень 7)
 
@@ -137,15 +140,15 @@ DTO: `StockLine`, `GroupSummary`, `MovementLine`, `MovementSummary` (record). Т
 ### Підкоманди
 
 ```bash
-dotnet run --project src/Cli -- report-top
-dotnet run --project src/Cli -- report-low
-dotnet run --project src/Cli -- report-groups
-dotnet run --project src/Cli -- report-groups-q
-dotnet run --project src/Cli -- report-sum
-dotnet run --project src/Cli -- report-join
-dotnet run --project src/Cli -- report-moved
-dotnet run --project src/Cli -- demo-deferred
-dotnet run --project src/Cli -c Release -- bench
+dotnet run --project src/Cli -f net8.0 -- report-top
+dotnet run --project src/Cli -f net8.0 -- report-low
+dotnet run --project src/Cli -f net8.0 -- report-groups
+dotnet run --project src/Cli -f net8.0 -- report-groups-q
+dotnet run --project src/Cli -f net8.0 -- report-sum
+dotnet run --project src/Cli -f net8.0 -- report-join
+dotnet run --project src/Cli -f net8.0 -- report-moved
+dotnet run --project src/Cli -f net8.0 -- demo-deferred
+dotnet run --project src/Cli -c Release -f net8.0 -- bench
 ```
 
 Прапорці `--file`, `--cache` не сприймаються як назва команди; `--empty` підставляє порожнє джерело
@@ -180,10 +183,69 @@ dotnet run --project src/Cli -c Release -- bench
 Проміжні `ToList` не обов'язково повільніші: вони додають виділення пам'яті, але можуть здешевити
 подальше сортування. Вимірювання з 5 запусків має похибку, тому висновок орієнтовний.
 
+## Асинхронність, скасування, тести (тиждень 8)
+
+Асинхронною зроблено операцію введення-виведення, яка може бути тривалою: імпорт каталогу з JSON-файлу.
+Решта операцій (звіти, зміна стану в пам'яті) лишилась синхронною, бо не очікує на зовнішні ресурси.
+
+### Компоненти
+
+| Компонент | Файл | Призначення |
+| :--- | :--- | :--- |
+| `DomainException` | `src/Core/DomainException.cs` | Порушення бізнес-правила (відрізняється від `ArgumentException` для аргументів і технічних `IOException`/`JsonException`) |
+| `ICatalogImporter` | `src/Core/Abstractions/ICatalogImporter.cs` | Асинхронний контракт: `LoadAsync` і `StreamAsync` |
+| `JsonCatalogImporter` | `src/Core/Storage/JsonCatalogImporter.cs` | `FileStream` з `useAsync: true`, `DeserializeAsync`, `ThrowIfCancellationRequested` у циклі |
+| `CatalogService.ImportAsync` | `src/Core/Services/CatalogService.cs` | Імпорт з `CancellationToken` і `IProgress<int>`, ідемпотентний, піднімає `Changed` для кожного запису |
+| `CatalogService.ImportStreamAsync` | те саме | Потоковий імпорт через `IAsyncEnumerable` і `await foreach` |
+| `ImmediateProgress<T>` | `src/Core/ImmediateProgress.cs` | Синхронна реалізація `IProgress<T>` (стандартний `Progress<T>` викликає обробник із запізненням) |
+| `ImportCommand` | `src/Cli/ImportCommand.cs` | Команда `import`: Ctrl+C, `--timeout`, роздільна обробка помилок |
+
+### Правила
+
+- Немає `async void`, `.Result`, `.Wait()` і `Task.Run`.
+- Токен передається ланцюжком: Cli → `ImportAsync` → `LoadAsync` і перевіряється в циклах.
+- Ctrl+C (`Console.CancelKeyPress`) і таймаут (`--timeout=мс`) з'єднано через `CreateLinkedTokenSource`; повідомлення різні: «Імпорт скасовано.» і «Імпорт скасовано (таймаут).».
+- `OperationCanceledException` ловиться окремим `catch` перед загальними обробниками й не маскується під `DomainException`.
+- Некоректний запис дає `DomainException` з номером запису; початкова `ArgumentException` зберігається в `InnerException`.
+- `JsonException` і `FileNotFoundException` обробляються окремо як технічні помилки.
+
+### Запуск імпорту
+
+```bash
+dotnet run --project src/Cli -f net8.0 -- import                     # data/import.json, 17 записів
+dotnet run --project src/Cli -f net8.0 -- import --stream            # потоковий імпорт
+dotnet run --project src/Cli -f net8.0 -- import --file              # повторний запуск дає 0 (ідемпотентність)
+dotnet run --project src/Cli -f net8.0 -- import /шлях/big.json --timeout=30   # скасування за таймаутом
+```
+
+### Як перевірити скасування
+
+1. Таймаут: запустіть імпорт великого файлу з `--timeout=30` (малий таймаут). Виведеться «Імпорт скасовано (таймаут).».
+2. Ctrl+C: зберіть проєкт (`dotnet build -f net8.0`), запустіть `dotnet run --project src/Cli -f net8.0 --no-build -- import /шлях/huge.json` і натисніть Ctrl+C. Виведеться «Імпорт скасовано.».
+3. Зіпсований файл: запис із від'ємною кількістю дає «Дані відхилено: Запис 1: ...».
+
+### Тести
+
+```bash
+dotnet test                                   # обидва фреймворки: net8.0 і net10.0
+dotnet test -f net8.0
+dotnet test --collect:"XPlat Code Coverage"   # покриття (≈25% Core)
+```
+
+12 тестів на кожен фреймворк: інваріанти й незмінний стан, подія рівно один раз, `DomainException` без події,
+звіти (`Theory` + детермінований топ-N), скасування (заздалегідь скасований і зв'язаний токен),
+поганий запис, ідемпотентність, потоковий імпорт, прогрес. Сховище в тестах — `InMemoryCatalogStore`,
+тимчасові файли видаляються у `finally`, тести не посилаються на Cli.
+
+Покриття невелике, бо тести навмисно не чіпають файловий шар (`FileCatalogStore`, `CachingCatalogStore`),
+`SampleData`, імпорт CSV/JSON з тижня 3 і частину звітів: вони перевіряються запуском, а ключова логіка
+(`CatalogService`, `Product`, імпортер, `LowStock`, `TopByQuantity`) покрита.
+
 ## Запуск та збірка
 
 ```bash
 dotnet build
+dotnet test
 dotnet run --project src/Cli -f net8.0 -- report-top
 dotnet run --project src/Cli -f net8.0 -- report-sum --file
 ```
