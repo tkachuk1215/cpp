@@ -12,7 +12,7 @@ public sealed class JsonCatalogImporter : ICatalogImporter
     {
         ct.ThrowIfCancellationRequested();
         await using var stream = Open(path);
-        var dtos = await JsonSerializer.DeserializeAsync<List<ProductDto>>(stream, cancellationToken: ct)
+        var dtos = await JsonSerializer.DeserializeAsync<List<ProductDto>>(stream, CatalogJson.Options, ct)
             ?? throw new DomainException($"Файл {Path.GetFileName(path)} не містить списку.");
 
         var result = new List<Product>(dtos.Count);
@@ -33,7 +33,7 @@ public sealed class JsonCatalogImporter : ICatalogImporter
         await using var stream = Open(path);
         var index = 0;
         await foreach (var dto in JsonSerializer.DeserializeAsyncEnumerable<ProductDto>(
-                           stream, cancellationToken: ct))
+                           stream, CatalogJson.Options, ct))
         {
             ct.ThrowIfCancellationRequested();
             index++;

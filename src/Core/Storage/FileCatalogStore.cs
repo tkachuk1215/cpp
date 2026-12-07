@@ -1,17 +1,13 @@
-using System.Text.Json;
 using Core.Abstractions;
 using Core.Domain;
-using Core.Dto;
 
 namespace Core.Storage;
 
 public sealed class FileCatalogStore(string path) : ICatalogStore
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private readonly Dictionary<string, Product> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _path = Path.GetFullPath(path);
     private bool _loaded;
-
 
     public override string ToString() => nameof(FileCatalogStore);
 
@@ -20,34 +16,18 @@ public sealed class FileCatalogStore(string path) : ICatalogStore
         if (_loaded) return;
         if (File.Exists(_path))
         {
-            var dtos = JsonSerializer.Deserialize<List<ProductDto>>(File.ReadAllText(_path)) ?? [];
-            foreach (var dto in dtos)
-            {
-                var p = Product.FromDto(dto);
-                _cache[p.Id] = p;
-            }
+            _cache.Clear();
+            foreach (var product in CatalogJson.Read(_path))
+                _cache[product.Id] = product;
         }
         _loaded = true;
     }
 
-    private void Flush()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-        File.WriteAllText(_path,
-            JsonSerializer.Serialize(_cache.Values.Select(p => p.ToDto()).ToList(), Options));
-    }
+    private void Flush() => CatalogJson.Write(_path, _cache.Values);
 
-    public IReadOnlyList<Product> List()
-    {
-        EnsureLoaded();
-        return _cache.Values.ToList();
-    }
+    public IReadOnlyList<Product> List() { EnsureLoaded(); return _cache.Values.ToList(); }
 
-    public Product? GetById(string id)
-    {
-        EnsureLoaded();
-        return _cache.GetValueOrDefault(id);
-    }
+    public Product? GetById(string id) { EnsureLoaded(); return _cache.GetValueOrDefault(id); }
 
     public void Add(Product item)
     {
