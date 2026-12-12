@@ -1,0 +1,43 @@
+@host = http://localhost:5080
+
+### Health
+GET {{host}}/health
+
+### Список (пагінація, пошук)
+GET {{host}}/api/products?page=1&pageSize=5&search=каб
+
+### Дефіцит
+GET {{host}}/api/products/low-stock?threshold=10
+
+### Створити
+POST {{host}}/api/products
+Content-Type: application/json
+
+{"sku":"A-100","name":"Цемент М400","unit":"мішок","quantity":40}
+
+### Невалідний POST -> 400
+POST {{host}}/api/products
+Content-Type: application/json
+
+{"sku":"","name":"X","unit":"","quantity":-1}
+
+### Отримати (підставте id)
+GET {{host}}/api/products/s0000001
+
+### Оновити
+PUT {{host}}/api/products/s0000001
+Content-Type: application/json
+
+{"sku":"SKU-001","name":"Мишка USB (нова)","unit":"шт","quantity":55}
+
+### PUT з порожньою назвою -> 400
+PUT {{host}}/api/products/s0000001
+Content-Type: application/json
+
+{"sku":"SKU-001","name":"","unit":"шт","quantity":1}
+
+### Видалити
+DELETE {{host}}/api/products/s0000001
+
+### Після DELETE -> 404
+GET {{host}}/api/products/s0000001

@@ -1,10 +1,12 @@
 # CrossApp — складський облік (Крос-платформне програмування)
 
-Рішення складається з трьох проєктів:
+Рішення складається з п'яти проєктів:
 
-- `src/Core` — доменна модель, DTO, абстракції, сховища, сервіси, події, звіти, імпорт, опції конфігурації
+- `src/Core` — доменна модель, DTO, абстракції, сховища, сервіси, події, звіти, імпорт, опції конфігурації (без ASP.NET)
 - `src/Cli` — консольний застосунок (composition root, збирання конфігурації), посилання Cli → Core
-- `tests/Core.Tests` — unit-тести (xUnit), посилання лише на Core
+- `src/Api` — Minimal API (CRUD, FluentValidation, OpenAPI / Scalar), посилання Api → Core
+- `tests/Core.Tests` — unit-тести `Core` (xUnit), посилання лише на Core
+- `tests/Api.Tests` — інтеграційні тести `Api` на `WebApplicationFactory<Program>`
 
 Цільові фреймворки: `net8.0` і `net10.0`. Для `dotnet run` вказуйте `-f net8.0` або `-f net10.0`.
 
@@ -145,12 +147,87 @@ dotnet run --project src/Cli -f net8.0 -- import <шлях до items.json>
 
 Формат: масив `ProductDto` (`id`, `sku`, `name`, `unit`, `quantity`), camelCase, з відступами, кирилиця без екранування (`UnsafeRelaxedJsonEscaping`; безпечно, бо JSON не вбудовується в HTML). Запис атомарний: дані пишуться в `*.tmp`, потім `File.Move(..., overwrite: true)`, тому збій посеред запису не пошкодить основний файл. Зіпсований JSON дає зрозуміле повідомлення, а не stack trace.
 
+## Minimal API, валідація, OpenAPI / Scalar (тиждень 10)
+
+HTTP API надає доступ до доменного шару `Core` через стабільний JSON-контракт. `Core` не залежить від ASP.NET Core, а `Cli` залишається повністю робочим.
+
+### Запуск і документація
+
+Порт зафіксовано в `src/Api/Properties/launchSettings.json`: **`http://localhost:5080`**.
+
+```bash
+dotnet run --project src/Api
+# або явно з портом:
+dotnet run --project src/Api --urls http://localhost:5080
+```
+
+У середовищі `Development` доступні:
+- OpenAPI-документ: `http://localhost:5080/openapi/v1.json`
+- Scalar UI: `http://localhost:5080/scalar/v1`
+
+### Маршрути
+
+| Метод | Шлях | Тіло запиту | Коди відповідей |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health` | — | `200 OK` |
+| `GET` | `/api/products?page=1&pageSize=20&search=...` | — | `200 OK` (`{ items, total }`) |
+| `GET` | `/api/products/low-stock?threshold=5` | — | `200 OK` (`ProductDto[]`) |
+| `GET` | `/api/products/{id}` | — | `200 OK`, `404 Not Found` |
+| `POST` | `/api/products` | `SaveProductRequest` | `201 Created` (`Location`), `400 Bad Request` |
+| `PUT` | `/api/products/{id}` | `SaveProductRequest` | `200 OK`, `400 Bad Request`, `404 Not Found` |
+| `DELETE` | `/api/products/{id}` | — | `204 No Content`, `404 Not Found` |
+
+### Архітектура, DI, валідація та помилки
+
+- **DTO**: у JSON віддається `ProductDto` (`id`, `sku`, `name`, `unit`, `quantity`), на вхід приймається `SaveProductRequest`; доменна сутність `Product` напряму не серіалізується.
+- **Валідація**: `SaveProductRequestValidator` (`FluentValidation`) підключено до `POST` і `PUT` через `ValidationFilter<SaveProductRequest>` (`AddEndpointFilter`). Порушення повертає `400 Bad Request` у форматі `ValidationProblemDetails` (RFC 9457).
+- **Обробка помилок**: `AddProblemDetails()` + `UseExceptionHandler()` + `DomainExceptionHandler`: `DomainException` → `409 Conflict`, `BadHttpRequestException` / `ArgumentException` → `400 Bad Request`, непередбачені винятки → `500` без stack trace.
+- **DI**: `ICatalogStore` зареєстровано як `Singleton` (`InMemoryCatalogStore` із потокобезпекою через `lock`), `IValidator<SaveProductRequest>` — як `Singleton`. Усі обробники отримують сховище параметром делегата.
+
+### Приклади `curl`
+
+```bash
+# Список (пагінація + пошук)
+curl "http://localhost:5080/api/products?page=1&pageSize=5&search=каб"
+
+# Дефіцит
+curl "http://localhost:5080/api/products/low-stock?threshold=10"
+
+# Створити (201 Created + Location)
+curl -i -X POST http://localhost:5080/api/products \
+  -H "Content-Type: application/json" \
+  -d '{"sku":"A-100","name":"Цемент М400","unit":"мішок","quantity":40}'
+
+# Невалідний запит (400 ValidationProblemDetails)
+curl -i -X POST http://localhost:5080/api/products \
+  -H "Content-Type: application/json" \
+  -d '{"sku":"","name":"X","unit":"","quantity":-1}'
+
+# Отримати за id (200 або 404)
+curl -i http://localhost:5080/api/products/s0000001
+
+# Оновити (200 або 400 / 404)
+curl -i -X PUT http://localhost:5080/api/products/s0000001 \
+  -H "Content-Type: application/json" \
+  -d '{"sku":"SKU-001","name":"Мишка USB (нова)","unit":"шт","quantity":55}'
+
+# Видалити (204, повторний GET -> 404)
+curl -i -X DELETE http://localhost:5080/api/products/s0000001
+```
+
+Готовий набір запитів для VS Code REST Client також лежить у `src/Api/Api.http`.
+
+### Інтеграційні тести
+
+У `tests/Api.Tests` (4 тести на `WebApplicationFactory<Program>`) перевіряються: `POST` → `201` + `GET` за `Location` → `200`, невалідний `POST` → `400`, `DELETE` + `GET` → `404`, битий JSON → `400`.
+
 ## Запуск та збірка
 
 ```bash
 dotnet build
 dotnet test
 dotnet run --project src/Cli -f net8.0 -- report-top
+dotnet run --project src/Api
 ```
 
 ## Публікація (Publishing)
