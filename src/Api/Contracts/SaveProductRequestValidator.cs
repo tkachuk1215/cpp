@@ -1,3 +1,4 @@
+using CrossApp.Contracts;
 using FluentValidation;
 
 namespace Api.Contracts;
@@ -6,10 +7,11 @@ public sealed class SaveProductRequestValidator : AbstractValidator<SaveProductR
 {
     public SaveProductRequestValidator()
     {
+        // Довжини узгоджені зі схемою БД (Products.Sku — до 32 символів) і з моделлю форми Web
         RuleFor(x => x.Sku)
             .Cascade(CascadeMode.Stop)
-            .NotEmpty().WithMessage("Артикул обов'язковий, до 50 символів.")
-            .MaximumLength(50).WithMessage("Артикул обов'язковий, до 50 символів.");
+            .NotEmpty().WithMessage("Артикул обов'язковий, до 32 символів.")
+            .MaximumLength(32).WithMessage("Артикул обов'язковий, до 32 символів.");
 
         RuleFor(x => x.Name)
             .Cascade(CascadeMode.Stop)

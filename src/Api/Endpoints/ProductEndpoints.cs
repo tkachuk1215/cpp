@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Api.Contracts;
 using Core.Abstractions;
 using Core.Domain;
+using CrossApp.Contracts;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Api.Endpoints;
@@ -12,8 +13,10 @@ public static class ProductEndpoints
     {
         var group = app.MapGroup("/api/products").WithTags("Products");
 
-        // GET /api/products?page=1&pageSize=20&search=...
-        group.MapGet("/", (ICatalogStore store, int page = 1, int pageSize = 20, string? search = null) =>
+        // GET /api/products?page=1&pageSize=20&search=...&sortBy=sku|name|unit|quantity&desc=false
+        // Пошук і сортування виконує Api, а не UI: клієнт лише передає параметри запиту.
+        group.MapGet("/", (ICatalogStore store, int page = 1, int pageSize = 20,
+            string? search = null, string? sortBy = null, bool desc = false) =>
         {
             page = Math.Max(page, 1);
             pageSize = Math.Clamp(pageSize, 1, 100);
@@ -24,7 +27,20 @@ public static class ProductEndpoints
                     p.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                     p.Sku.Contains(search, StringComparison.OrdinalIgnoreCase));
 
-            var filtered = query.OrderBy(p => p.Sku, StringComparer.Ordinal).ToList();
+            // невідоме поле сортування -> типове сортування за артикулом; другий ключ (Sku) робить порядок стабільним
+            IOrderedEnumerable<Product> ordered = (sortBy?.ToLowerInvariant(), desc) switch
+            {
+                ("name", false) => query.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
+                ("name", true) => query.OrderByDescending(p => p.Name, StringComparer.OrdinalIgnoreCase),
+                ("unit", false) => query.OrderBy(p => p.Unit, StringComparer.OrdinalIgnoreCase),
+                ("unit", true) => query.OrderByDescending(p => p.Unit, StringComparer.OrdinalIgnoreCase),
+                ("quantity", false) => query.OrderBy(p => p.Quantity),
+                ("quantity", true) => query.OrderByDescending(p => p.Quantity),
+                (_, true) => query.OrderByDescending(p => p.Sku, StringComparer.Ordinal),
+                _ => query.OrderBy(p => p.Sku, StringComparer.Ordinal)
+            };
+
+            var filtered = ordered.ThenBy(p => p.Sku, StringComparer.Ordinal).ToList();
             var items = filtered.Skip((page - 1) * pageSize).Take(pageSize)
                                 .Select(p => p.ToContract()).ToList();
             return TypedResults.Ok(new PagedResult<ProductDto>(items, filtered.Count));

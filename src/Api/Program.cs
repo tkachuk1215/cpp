@@ -3,6 +3,7 @@ using Api.Contracts;
 using Api.Endpoints;
 using Core;
 using Core.Abstractions;
+using CrossApp.Contracts;
 using FluentValidation;
 using Infrastructure;
 using Infrastructure.Persistence;
@@ -16,6 +17,12 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();                       // RFC 9457
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddSingleton<IValidator<SaveProductRequest>, SaveProductRequestValidator>();
+
+// CORS: потрібен браузерним клієнтам з іншим origin (Blazor WebAssembly, SPA).
+// Режим Interactive Server ходить до Api з боку сервера Web, тому CORS для нього не застосовується.
+var webOrigin = builder.Configuration["Cors:WebOrigin"] ?? "http://localhost:5090";
+builder.Services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(webOrigin)
+    .AllowAnyHeader().AllowAnyMethod()));
 
 // Рядок підключення з конфігурації; відносний шлях рахуємо від каталогу застосунку, не від cwd
 var raw = builder.Configuration.GetConnectionString("AppDb") ?? "Data Source=data/app.db";
@@ -41,6 +48,7 @@ if (app.Environment.IsDevelopment())   // у Production міграції зас�
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseCors("web");                 // обов'язково до app.MapProducts()
 
 if (app.Environment.IsDevelopment())
 {

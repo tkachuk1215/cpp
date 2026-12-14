@@ -1,13 +1,16 @@
 # CrossApp — складський облік (Крос-платформне програмування)
 
-Рішення складається з шести проєктів:
+Рішення складається з дев'яти проєктів:
 
+- `src/Contracts` — спільні HTTP-контракти (`ProductDto`, `SaveProductRequest`, `PagedResult<T>`) без залежностей від Core/EF/ASP.NET
 - `src/Core` — доменна модель, DTO, абстракції, сховища, сервіси, події, звіти, імпорт, опції конфігурації (без ASP.NET і без EF Core)
 - `src/Infrastructure` — EF Core + SQLite (`AppDbContext`, `ProductRow`, `BatchRow`, `EfCatalogStore`, міграції), посилання Infrastructure → Core
 - `src/Cli` — консольний застосунок (composition root, збирання конфігурації), посилання Cli → Core
-- `src/Api` — Minimal API (CRUD, FluentValidation, OpenAPI / Scalar), посилання Api → Core, Infrastructure
+- `src/Api` — Minimal API (CRUD, FluentValidation, CORS, OpenAPI / Scalar), посилання Api → Contracts, Core, Infrastructure
+- `src/Web` — Blazor Web App (Interactive Server), клієнт до Api; посилання лише на `Contracts` (без `Core` та `Infrastructure`)
 - `tests/Core.Tests` — unit-тести `Core` (xUnit), посилання лише на Core
 - `tests/Api.Tests` — інтеграційні тести `Api` на `WebApplicationFactory<Program>` із тимчасовою SQLite БД
+- `tests/Web.Tests` — unit-тести `ProductsApiClient` із підставним `HttpMessageHandler`
 
 Цільові фреймворки: `net8.0` і `net10.0`. Для `dotnet run` вказуйте `-f net8.0` або `-f net10.0`.
 
@@ -265,13 +268,61 @@ dotnet ef database update --project src/Infrastructure --startup-project src/Api
 
 У середовищі `Development` при запуску `src/Api` міграції також застосовуються автоматично (`Database.Migrate()`), а порожня БД заповнюється початковими даними з `SampleData`.
 
+## Blazor-клієнт до власного API (тиждень 12)
+
+Веб-інтерфейс `src/Web` працює виключно через HTTP-контракт `src/Api` — він не посилається на `Infrastructure` і не має доступу до SQLite чи рядка підключення.
+
+### Режим виконання та CORS
+
+- **Обраний режим**: **Blazor Web App — Interactive Server** (`dotnet new blazor --interactivity Server --all-interactive`, глобальний `@rendermode="InteractiveServer"` у `App.razor`). Увесь C#-код компонентів і `ProductsApiClient` виконується на сервері `Web`, а браузер обмінюється з сервером дифами DOM і подіями UI через WebSocket/SignalR.
+- **CORS у `src/Api`**: у `Program.cs` зареєстровано політику `"web"` з origin із `Cors:WebOrigin` (`http://localhost:5090`) і підключено `app.UseCors("web")` до `app.MapProducts()`. Для `InteractiveServer` браузерний CORS не застосовується (бо `HttpClient` викликає `Api` напряму із сервера `Web`), але політика дозволяє підключити до цього самого `Api` браузерний клієнт Blazor WebAssembly чи інший SPA з іншим origin.
+
+### Запуск двох процесів і порти
+
+| Процес | Порт | Команда запуску |
+| :--- | :--- | :--- |
+| `src/Api` | `http://localhost:5080` | `dotnet run --project src/Api --urls http://localhost:5080` |
+| `src/Web` | `http://localhost:5090` | `dotnet run --project src/Web --urls http://localhost:5090` |
+
+### Ключі конфігурації
+
+| Файл | Ключ | Значення за замовчуванням | Призначення |
+| :--- | :--- | :--- | :--- |
+| `src/Web/appsettings.json` | `Api:BaseUrl` | `http://localhost:5080` | Базова адреса типізованого `ProductsApiClient` (жодного `localhost` у `.razor`/`.cs`) |
+| `src/Web/appsettings.json` | `Ui:LowStockThreshold` | `10` | Поріг жовтої підсвітки дефіцитних товарів у таблиці |
+| `src/Api/appsettings.json` | `Cors:WebOrigin` | `http://localhost:5090` | Дозволений origin веб-клієнта для CORS |
+
+### Маршрути UI та взаємодія з Api
+
+| Сторінка | Маршрут UI | Виклик Api | Коди відповіді |
+| :--- | :--- | :--- | :--- |
+| Головна | `/` | — | — |
+| Список товарів | `/products` | `GET /api/products?page=...&pageSize=...&search=...&sortBy=...&desc=...` | `200 OK` |
+| Видалення (зі списку) | `/products` | `DELETE /api/products/{id}` | `204 No Content`, `404 Not Found` |
+| Створення товару | `/products/new` | `POST /api/products` | `201 Created`, `400 Bad Request`, `409 Conflict` |
+| Редагування товару | `/products/{id}` | `GET /api/products/{id}`, `PUT /api/products/{id}` | `200 OK`, `400 Bad Request`, `404 Not Found`, `409 Conflict` |
+
+### Реалізовані можливості (включно з 4 додатковими завданнями)
+
+1. **Видалення з підтвердженням без перезавантаження**: інлайн-підтвердження («Видалити «SKU»? Так / Ні») у рядку таблиці, після `DELETE` список оновлюється асинхронно.
+2. **Пошук і сортування на боці Api**: `Products.razor` передає `search` (з debounce 300 мс), `sortBy` (`sku`/`name`/`unit`/`quantity`), `desc`, `page`, `pageSize` як query-параметри в `GET /api/products` — фільтрація й сортування відбуваються на сервері.
+3. **Спільний проєкт `src/Contracts` для Api і Web**:
+   - *Плюси*: єдине джерело правди для імен і типів полів JSON (`ProductDto`, `SaveProductRequest`, `PagedResult<T>`), неможливість тихої розбіжності між клієнтом і сервером (компілятор одразу виявляє злам контракту), відсутність дублювання DTO.
+   - *Мінуси*: спільне версіонування й компіляційне зв'язування клієнта та сервера (оновлення контракту вимагає узгодженого перезбирання обох проєктів; у мікросервісах або з не-.NET-клієнтами зручніше генерувати клієнт із OpenAPI).
+4. **Скасування запитів (`CancellationTokenSource`)**: у `Products.razor` і `ProductEdit.razor` кожен новий запит на читання (або `Dispose()` при швидкому переході сторінок) скасовує попередній `CancellationTokenSource`, тому застарілі відповіді не перезаписують актуальний стан.
+
+### Скріншот списку товарів (`/products`)
+
+![Список товарів складу](docs/lab12-products.png)
+
 ## Запуск та збірка
 
 ```bash
 dotnet build
 dotnet test
 dotnet run --project src/Cli -f net8.0 -- report-top
-dotnet run --project src/Api
+dotnet run --project src/Api --urls http://localhost:5080
+dotnet run --project src/Web --urls http://localhost:5090
 ```
 
 ## Публікація (Publishing)
