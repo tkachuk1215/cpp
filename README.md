@@ -1,12 +1,13 @@
 # CrossApp — складський облік (Крос-платформне програмування)
 
-Рішення складається з п'яти проєктів:
+Рішення складається з шести проєктів:
 
-- `src/Core` — доменна модель, DTO, абстракції, сховища, сервіси, події, звіти, імпорт, опції конфігурації (без ASP.NET)
+- `src/Core` — доменна модель, DTO, абстракції, сховища, сервіси, події, звіти, імпорт, опції конфігурації (без ASP.NET і без EF Core)
+- `src/Infrastructure` — EF Core + SQLite (`AppDbContext`, `ProductRow`, `BatchRow`, `EfCatalogStore`, міграції), посилання Infrastructure → Core
 - `src/Cli` — консольний застосунок (composition root, збирання конфігурації), посилання Cli → Core
-- `src/Api` — Minimal API (CRUD, FluentValidation, OpenAPI / Scalar), посилання Api → Core
+- `src/Api` — Minimal API (CRUD, FluentValidation, OpenAPI / Scalar), посилання Api → Core, Infrastructure
 - `tests/Core.Tests` — unit-тести `Core` (xUnit), посилання лише на Core
-- `tests/Api.Tests` — інтеграційні тести `Api` на `WebApplicationFactory<Program>`
+- `tests/Api.Tests` — інтеграційні тести `Api` на `WebApplicationFactory<Program>` із тимчасовою SQLite БД
 
 Цільові фреймворки: `net8.0` і `net10.0`. Для `dotnet run` вказуйте `-f net8.0` або `-f net10.0`.
 
@@ -219,7 +220,50 @@ curl -i -X DELETE http://localhost:5080/api/products/s0000001
 
 ### Інтеграційні тести
 
-У `tests/Api.Tests` (4 тести на `WebApplicationFactory<Program>`) перевіряються: `POST` → `201` + `GET` за `Location` → `200`, невалідний `POST` → `400`, `DELETE` + `GET` → `404`, битий JSON → `400`.
+У `tests/Api.Tests` (5 тестів на `WebApplicationFactory<Program>` із тимчасовою SQLite БД) перевіряються: `POST` → `201` + `GET` за `Location` → `200`, невалідний `POST` → `400`, битий JSON → `400`, дубль `Sku` → `409`, `DELETE` + `GET` → `404`.
+
+## EF Core + SQLite, міграції, зв'язок 1:N (тиждень 11)
+
+Сховище в пам'яті замінено на постійну БД SQLite через незмінений інтерфейс `ICatalogStore` — HTTP-маршрути та DTO тижня 10 не змінилися.
+
+### Архітектура та модель даних
+
+- **Залежності**: `Core` не містить пакетів EF Core; `Infrastructure` залежить від `Core` та `Microsoft.EntityFrameworkCore.Sqlite`; `Api` реєструє `AppDbContext` (`AddDbContext` — `Scoped`) і `ICatalogStore → EfCatalogStore` (`AddScoped`).
+- **Persistence-моделі (`src/Infrastructure/Persistence/Rows.cs`)**: `ProductRow` **1:N** `BatchRow` (зовнішній ключ `ProductId`, `DeleteBehavior.Cascade`, унікальний індекс по `Sku`). Доменний `Product` не містить навігації й відновлюється в `EfCatalogStore` лише через `Product.Create(...)`.
+- **Читання/запис**: читання виконується з `.AsNoTracking()`, запис — через `SaveChanges()`; порушення унікальності `Sku` або `DbUpdateException` перетворюється на `DomainException` → **`409 Conflict`**.
+
+### Рядок підключення
+
+Задається ключем `ConnectionStrings:AppDb` у `src/Api/appsettings.json` (можна перекрити змінною середовища `ConnectionStrings__AppDb`):
+
+```json
+"ConnectionStrings": { "AppDb": "Data Source=data/app.db" }
+```
+
+Відносний шлях автоматично перетворюється на абсолютний відносно `ContentRootPath` (`src/Api/data/app.db`) через `Path.Combine`, каталог створюється автоматично. Файли `*.db`, `*.db-shm`, `*.db-wal` додані в `.gitignore`, а `src/Infrastructure/Migrations/` зберігаються в Git.
+
+### Команди міграцій
+
+```bash
+# Створити міграцію
+dotnet ef migrations add InitialCreate --project src/Infrastructure --startup-project src/Api
+
+# Застосувати міграції до БД
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+
+# Переглянути список міграцій і таблиці в SQLite
+dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
+sqlite3 src/Api/data/app.db ".tables"
+```
+
+### Як скинути БД
+
+```bash
+rm -f src/Api/data/app.db src/Api/data/app.db-shm src/Api/data/app.db-wal
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+```
+
+У середовищі `Development` при запуску `src/Api` міграції також застосовуються автоматично (`Database.Migrate()`), а порожня БД заповнюється початковими даними з `SampleData`.
 
 ## Запуск та збірка
 
